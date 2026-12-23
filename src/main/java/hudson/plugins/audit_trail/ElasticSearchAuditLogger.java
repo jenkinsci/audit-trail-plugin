@@ -48,9 +48,10 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
-import java.util.Calendar;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.net.ssl.SSLContext;
@@ -96,7 +97,7 @@ public class ElasticSearchAuditLogger extends AuditLogger {
     transient ElasticSearchSender elasticSearchSender;
 
     protected static final Logger LOGGER = Logger.getLogger(ElasticSearchAuditLogger.class.getName());
-    private static final FastDateFormat DATE_FORMATTER = FastDateFormat.getInstance("yyyy-MM-dd'T'HH:mm:ssZ");
+    private static final String TIMESTAMP_PATTERN = "yyyy-MM-dd'T'HH:mm:ssZ";
 
     @DataBoundConstructor
     public ElasticSearchAuditLogger(String url, boolean skipCertificateValidation) {
@@ -406,8 +407,10 @@ public class ElasticSearchAuditLogger extends AuditLogger {
             // char encoding is set to UTF_8 since this request posts a JSON string
             JSONObject payload = new JSONObject();
             payload.put("message", data);
+            // Locale.ROOT keeps the Gregorian calendar; th-TH would write Buddhist years
             payload.put(
-                    "@timestamp", DATE_FORMATTER.format(Calendar.getInstance().getTime()));
+                    "@timestamp",
+                    FastDateFormat.getInstance(TIMESTAMP_PATTERN, Locale.ROOT).format(new Date()));
             payload.put("jenkins.version", Jenkins.VERSION);
             payload.put("jenkins.url", Jenkins.get().getRootUrl());
             PluginWrapper plugin = Jenkins.get().getPluginManager().getPlugin("audit-trail");
