@@ -1,10 +1,16 @@
 package hudson.plugins.audit_trail;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import jenkins.model.GlobalConfiguration;
 import net.sf.json.JSONObject;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
@@ -13,6 +19,8 @@ import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlPage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
@@ -81,5 +89,28 @@ class ElasticSearchAuditLoggerTest {
         assertTrue(
                 json.containsKey("jenkins.controller.computer.address"),
                 "jenkins.controller.computer.address key should be present");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-US", "th-TH", "ja-JP-u-ca-japanese"})
+    void timestampIsGregorianInEveryLocale(String languageTag) throws Exception {
+        ElasticSearchAuditLogger auditLogger = new ElasticSearchAuditLogger(ES_URL, true);
+        auditLogger.configure();
+        Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        HttpPost post;
+        Locale defaultLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag(languageTag));
+            post = auditLogger.getElasticSearchSender().getHttpPost("test-event");
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
+
+        String timestamp =
+                JSONObject.fromObject(EntityUtils.toString(post.getEntity())).getString("@timestamp");
+        Instant logged = OffsetDateTime.parse(timestamp, DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssZ"))
+                .toInstant();
+        assertFalse(logged.isBefore(before), timestamp);
+        assertFalse(logged.isAfter(Instant.now()), timestamp);
     }
 }
